@@ -9,9 +9,30 @@
   body { background: #0a0a12; display: flex; justify-content: center; align-items: center; min-height: 100vh; font-family: system-ui, sans-serif; touch-action: none; overflow: hidden; }
   #game { display: block; background: #111; border: 2px solid #0ff; box-shadow: 0 0 20px #0ff; max-width: 100%; max-height: 100vh; }
   #ui { position: absolute; top: 10px; left: 10px; color: #0ff; font-size: 14px; text-shadow: 0 0 5px #0ff; pointer-events: none; }
-  #controls { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: 60px 60px 60px; gap: 5px; }
-  #controls button { width: 60px; height: 60px; background: rgba(0,255,255,0.2); border: 2px solid #0ff; color: #0ff; font-size: 24px; border-radius: 8px; touch-action: manipulation; }
+  #controls {
+    position: absolute;
+    bottom: 30px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 180px;
+    height: 180px;
+  }
+  #controls button {
+    position: absolute;
+    width: 60px;
+    height: 60px;
+    background: rgba(0,255,255,0.2);
+    border: 2px solid #0ff;
+    color: #0ff;
+    font-size: 28px;
+    border-radius: 8px;
+    touch-action: manipulation;
+  }
   #controls button:active { background: rgba(0,255,255,0.5); }
+  #up { top: 0; left: 60px; }
+  #left { top: 60px; left: 0; }
+  #right { top: 60px; left: 120px; }
+  #down { top: 120px; left: 60px; }
   #msg { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); color: #0ff; font-size: 24px; text-align: center; text-shadow: 0 0 10px #0ff; pointer-events: none; }
 </style>
 </head>
@@ -21,10 +42,9 @@
 <div id="msg"></div>
 <div id="controls">
   <button id="up">↑</button>
-  <div></div>
-  <button id="down">↓</button>
   <button id="left">←</button>
   <button id="right">→</button>
+  <button id="down">↓</button>
 </div>
 <script>
 const canvas = document.getElementById('game');
