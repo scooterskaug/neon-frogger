@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Neon Frogger</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #0a0a12; display: flex; justify-content: center; align-items: center; min-height: 100vh; font-family: system-ui, sans-serif; touch-action: none; overflow: hidden; }
+  #game { display: block; background: #111; border: 2px solid #0ff; box-shadow: 0 0 20px #0ff; max-width: 100%; max-height: 100vh; }
+  #ui { position: absolute; top: 10px; left: 10px; color: #0ff; font-size: 14px; text-shadow: 0 0 5px #0ff; pointer-events: none; }
+  #controls { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: 60px 60px 60px; gap: 5px; }
+  #controls button { width: 60px; height: 60px; background: rgba(0,255,255,0.2); border: 2px solid #0ff; color: #0ff; font-size: 24px; border-radius: 8px; touch-action: manipulation; }
+  #controls button:active { background: rgba(0,255,255,0.5); }
+  #msg { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); color: #0ff; font-size: 24px; text-align: center; text-shadow: 0 0 10px #0ff; pointer-events: none; }
+</style>
+</head>
+<body>
+<canvas id="game" width="400" height="600"></canvas>
+<div id="ui">Score: <span id="score">0</span> | Lives: <span id="lives">3</span> | Level: <span id="level">1</span><br>High: <span id="high">0</span></div>
+<div id="msg"></div>
+<div id="controls">
+  <button id="up">↑</button>
+  <div></div>
+  <button id="down">↓</button>
+  <button id="left">←</button>
+  <button id="right">→</button>
+</div>
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const scoreEl = document.getElementById('score');
+const livesEl = document.getElementById('lives');
+const levelEl = document.getElementById('level');
+const highEl = document.getElementById('high');
+const msgEl = document.getElementById('msg');
+
+let score = 0, lives = 3, level = 1;
+let high = parseInt(localStorage.getItem('neonFroggerHigh') || '0');
+highEl.textContent = high;
+
+const COLS = 10;
+const ROWS = 15;
+const CELL = 40;
+
+let frog = { x: 4, y: 14, dir: 0 };
+let homes = [false, false, false, false, false];
+let flies = [];
+let vehicles = [];
+let logs = [];
+let particles = [];
+
+function resetFrog() {
+  frog.x = 4;
+  frog.y = 14;
+}
+
+function initLevel() {
+  vehicles = [];
+  logs = [];
+  flies = [];
+  homes = [false, false, false, false, false];
+  // Road lanes (rows 9-12)
+  for (let lane = 9; lane <= 12; lane++) {
+    const speed = (0.5 + level * 0.15) * (lane % 2 === 0 ? 1 : -1);
+    const count = 2 + Math.floor(Math.random() * 2);
+    for (let i = 0; i < count; i++) {
+      vehicles.push({
+        x: Math.random() * COLS,
+        y: lane,
+        w: lane % 3 === 0 ? 2 : 1.2,
+        speed: speed,
+        color: lane % 2 === 0 ? '#f0f' : '#ff0'
+      });
+    }
+  }
+  // River lanes (rows 2-6)
+  for (let lane = 2; lane <= 6; lane++) {
+    const speed = (0.4 + level * 0.1) * (lane % 2 === 0 ? 1 : -1);
+    const count = 2 + Math.floor(Math.random() * 2);
+    for (let i = 0; i < count; i++) {
+      logs.push({
+        x: Math.random() * COLS,
+        y: lane,
+        w: 1.5 + Math.random() * 1.5,
+        speed: speed,
+        color: '#0a4'
+      });
+    }
+  }
+  // Flies
+  for (let i = 0; i < 3; i++) {
+    flies.push({ x: Math.floor(Math.random() * COLS), y: 7 + Math.floor(Math.random() * 2) });
+  }
+  resetFrog();
+}
+
+function hop(dx, dy) {
+  const nx = frog.x + dx;
+  const ny = frog.y + dy;
+  if (nx < 0 || nx >= COLS || ny < 0 || ny >= ROWS) return;
+  frog.x = nx;
+  frog.y = ny;
+  // particles
+  for (let i = 0; i < 5; i++) {
+    particles.push({ x: frog.x * CELL + CELL/2, y: frog.y * CELL + CELL/2, vx: (Math.random()-0.5)*4, vy: (Math.random()-0.5)*4, life: 20 });
+  }
+  // collect fly
+  flies = flies.filter(f => {
+    if (Math.floor(f.x) === frog.x && f.y === frog.y) {
+      score += 100;
+      return false;
+    }
+    return true;
+  });
+  // home check
+  if (frog.y === 1) {
+    const homeIdx = Math.floor(frog.x / 2);
+    if (homeIdx >= 0 && homeIdx < 5 && !homes[homeIdx]) {
+      homes[homeIdx] = true;
+      score += 500;
+      if (homes.every(h => h)) {
+        level++;
+        score += 1000;
+        initLevel();
+        msgEl.textContent = 'LEVEL UP!';
+        setTimeout(() => msgEl.textContent = '', 1000);
+      } else {
+        resetFrog();
+      }
+    } else {
+      die();
+    }
+  }
+  updateUI();
+}
+
+function die() {
+  lives--;
+  updateUI();
+  if (lives <= 0) {
+    msgEl.textContent = 'GAME OVER\nTap to restart';
+    if (score > high) {
+      high = score;
+      localStorage.setItem('neonFroggerHigh', high);
+      highEl.textContent = high;
+    }
+  } else {
+    msgEl.textContent = 'SPLAT!';
+    setTimeout(() => { msgEl.textContent = ''; resetFrog(); }, 800);
+  }
+}
+
+function updateUI() {
+  scoreEl.textContent = score;
+  livesEl.textContent = lives;
+  levelEl.textContent = level;
+}
+
+function update() {
+  // move vehicles
+  vehicles.forEach(v => {
+    v.x += v.speed * 0.05;
+    if (v.x > COLS + 2) v.x = -v.w;
+    if (v.x < -v.w - 2) v.x = COLS;
+    // collision
+    if (Math.abs(v.y - frog.y) < 0.1 && frog.x > v.x - 0.3 && frog.x < v.x + v.w) {
+      die();
+    }
+  });
+  // move logs
+  let onLog = false;
+  logs.forEach(l => {
+    l.x += l.speed * 0.05;
+    if (l.x > COLS + 2) l.x = -l.w;
+    if (l.x < -l.w - 2) l.x = COLS;
+    if (Math.abs(l.y - frog.y) < 0.1 && frog.x > l.x - 0.3 && frog.x < l.x + l.w) {
+      onLog = true;
+      frog.x += l.speed * 0.05;
+    }
+  });
+  // drown check
+  if (frog.y >= 2 && frog.y <= 6 && !onLog) {
+    die();
+  }
+  // particles
+  particles.forEach(p => { p.x += p.vx; p.y += p.vy; p.life--; });
+  particles = particles.filter(p => p.life > 0);
+}
+
+function draw() {
+  ctx.fillStyle = '#0a0a12';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  // homes
+  for (let i = 0; i < 5; i++) {
+    ctx.fillStyle = homes[i] ? '#0f0' : '#033';
+    ctx.fillRect(i * 80 + 10, 40, 60, 30);
+    ctx.strokeStyle = '#0ff';
+    ctx.strokeRect(i * 80 + 10, 40, 60, 30);
+  }
+  // river
+  ctx.fillStyle = '#013';
+  ctx.fillRect(0, 80, canvas.width, 200);
+  // road
+  ctx.fillStyle = '#222';
+  ctx.fillRect(0, 360, canvas.width, 160);
+  // grass
+  ctx.fillStyle = '#030';
+  ctx.fillRect(0, 280, canvas.width, 80);
+  ctx.fillRect(0, 520, canvas.width, 80);
+  // logs
+  logs.forEach(l => {
+    ctx.fillStyle = l.color;
+    ctx.fillRect(l.x * CELL, l.y * CELL, l.w * CELL, CELL - 4);
+  });
+  // vehicles
+  vehicles.forEach(v => {
+    ctx.fillStyle = v.color;
+    ctx.fillRect(v.x * CELL, v.y * CELL + 4, v.w * CELL, CELL - 8);
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(v.x * CELL + 5, v.y * CELL + 8, 8, 6);
+  });
+  // flies
+  flies.forEach(f => {
+    ctx.fillStyle = '#ff0';
+    ctx.beginPath();
+    ctx.arc(f.x * CELL + CELL/2, f.y * CELL + CELL/2, 6, 0, Math.PI*2);
+    ctx.fill();
+  });
+  // frog
+  ctx.fillStyle = '#0f0';
+  ctx.beginPath();
+  ctx.arc(frog.x * CELL + CELL/2, frog.y * CELL + CELL/2, 12, 0, Math.PI*2);
+  ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.beginPath();
+  ctx.arc(frog.x * CELL + CELL/2 - 4, frog.y * CELL + CELL/2 - 4, 3, 0, Math.PI*2);
+  ctx.arc(frog.x * CELL + CELL/2 + 4, frog.y * CELL + CELL/2 - 4, 3, 0, Math.PI*2);
+  ctx.fill();
+  // particles
+  particles.forEach(p => {
+    ctx.fillStyle = `rgba(0,255,255,${p.life/20})`;
+    ctx.fillRect(p.x, p.y, 3, 3);
+  });
+}
+
+function loop() {
+  if (lives > 0) update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+// controls
+document.getElementById('up').onclick = () => hop(0, -1);
+document.getElementById('down').onclick = () => hop(0, 1);
+document.getElementById('left').onclick = () => hop(-1, 0);
+document.getElementById('right').onclick = () => hop(1, 0);
+
+// keyboard for desktop testing
+window.addEventListener('keydown', e => {
+  if (e.key === 'ArrowUp') hop(0, -1);
+  if (e.key === 'ArrowDown') hop(0, 1);
+  if (e.key === 'ArrowLeft') hop(-1, 0);
+  if (e.key === 'ArrowRight') hop(1, 0);
+  if (lives <= 0 && (e.key === ' ' || e.key === 'Enter')) restart();
+});
+
+function restart() {
+  score = 0; lives = 3; level = 1;
+  msgEl.textContent = '';
+  initLevel();
+  updateUI();
+}
+
+canvas.addEventListener('click', () => { if (lives <= 0) restart(); });
+
+initLevel();
+updateUI();
+loop();
+</script>
+</body>
+</html>
