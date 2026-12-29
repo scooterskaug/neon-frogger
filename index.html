@@ -9,30 +9,25 @@
   body { background: #0a0a12; display: flex; justify-content: center; align-items: center; min-height: 100vh; font-family: system-ui, sans-serif; touch-action: none; overflow: hidden; }
   #game { display: block; background: #111; border: 2px solid #0ff; box-shadow: 0 0 20px #0ff; max-width: 100%; max-height: 100vh; }
   #ui { position: absolute; top: 10px; left: 10px; color: #0ff; font-size: 14px; text-shadow: 0 0 5px #0ff; pointer-events: none; }
-  #controls {
-    position: absolute;
-    bottom: 30px;
-    left: 50%;
-    transform: translateX(-50%);
-    width: 180px;
-    height: 180px;
-  }
   #controls button {
     position: absolute;
-    width: 60px;
-    height: 60px;
-    background: rgba(0,255,255,0.2);
+    width: 64px;
+    height: 64px;
+    background: rgba(0,255,255,0.25);
     border: 2px solid #0ff;
     color: #0ff;
-    font-size: 28px;
-    border-radius: 8px;
+    font-size: 30px;
+    border-radius: 12px;
     touch-action: manipulation;
+    box-shadow: 0 0 10px rgba(0,255,255,0.4);
   }
-  #controls button:active { background: rgba(0,255,255,0.5); }
-  #up { top: 0; left: 60px; }
-  #left { top: 60px; left: 0; }
-  #right { top: 60px; left: 120px; }
-  #down { top: 120px; left: 60px; }
+  #controls button:active { background: rgba(0,255,255,0.6); }
+  /* Left/Right on lower left */
+  #left  { bottom: 40px; left: 20px; }
+  #right { bottom: 40px; left: 100px; }
+  /* Up/Down on lower right */
+  #up    { bottom: 110px; right: 20px; }
+  #down  { bottom: 40px; right: 20px; }
   #msg { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); color: #0ff; font-size: 24px; text-align: center; text-shadow: 0 0 10px #0ff; pointer-events: none; }
 </style>
 </head>
@@ -88,9 +83,9 @@ function initLevel() {
       vehicles.push({
         x: Math.random() * COLS,
         y: lane,
-        w: lane % 3 === 0 ? 2 : 1.2,
+        w: lane % 3 === 0 ? 2.2 : 1.4,
         speed: speed,
-        color: lane % 2 === 0 ? '#f0f' : '#ff0'
+        color: ['#e74c3c', '#3498db', '#f1c40f', '#9b59b6', '#2ecc71'][Math.floor(Math.random()*5)]
       });
     }
   }
@@ -102,9 +97,8 @@ function initLevel() {
       logs.push({
         x: Math.random() * COLS,
         y: lane,
-        w: 1.5 + Math.random() * 1.5,
-        speed: speed,
-        color: '#0a4'
+        w: 1.6 + Math.random() * 1.8,
+        speed: speed
       });
     }
   }
@@ -121,11 +115,9 @@ function hop(dx, dy) {
   if (nx < 0 || nx >= COLS || ny < 0 || ny >= ROWS) return;
   frog.x = nx;
   frog.y = ny;
-  // particles
   for (let i = 0; i < 5; i++) {
     particles.push({ x: frog.x * CELL + CELL/2, y: frog.y * CELL + CELL/2, vx: (Math.random()-0.5)*4, vy: (Math.random()-0.5)*4, life: 20 });
   }
-  // collect fly
   flies = flies.filter(f => {
     if (Math.floor(f.x) === frog.x && f.y === frog.y) {
       score += 100;
@@ -133,7 +125,6 @@ function hop(dx, dy) {
     }
     return true;
   });
-  // home check
   if (frog.y === 1) {
     const homeIdx = Math.floor(frog.x / 2);
     if (homeIdx >= 0 && homeIdx < 5 && !homes[homeIdx]) {
@@ -178,17 +169,14 @@ function updateUI() {
 }
 
 function update() {
-  // move vehicles
   vehicles.forEach(v => {
     v.x += v.speed * 0.05;
     if (v.x > COLS + 2) v.x = -v.w;
     if (v.x < -v.w - 2) v.x = COLS;
-    // collision
     if (Math.abs(v.y - frog.y) < 0.1 && frog.x > v.x - 0.3 && frog.x < v.x + v.w) {
       die();
     }
   });
-  // move logs
   let onLog = false;
   logs.forEach(l => {
     l.x += l.speed * 0.05;
@@ -199,11 +187,9 @@ function update() {
       frog.x += l.speed * 0.05;
     }
   });
-  // drown check
   if (frog.y >= 2 && frog.y <= 6 && !onLog) {
     die();
   }
-  // particles
   particles.forEach(p => { p.x += p.vx; p.y += p.vy; p.life--; });
   particles = particles.filter(p => p.life > 0);
 }
@@ -211,53 +197,141 @@ function update() {
 function draw() {
   ctx.fillStyle = '#0a0a12';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  // homes
+
+  // Homes (lily pads)
   for (let i = 0; i < 5; i++) {
-    ctx.fillStyle = homes[i] ? '#0f0' : '#033';
-    ctx.fillRect(i * 80 + 10, 40, 60, 30);
+    ctx.fillStyle = homes[i] ? '#2ecc71' : '#1a5c3a';
+    ctx.beginPath();
+    ctx.ellipse(i * 80 + 40, 55, 28, 16, 0, 0, Math.PI * 2);
+    ctx.fill();
     ctx.strokeStyle = '#0ff';
-    ctx.strokeRect(i * 80 + 10, 40, 60, 30);
+    ctx.lineWidth = 2;
+    ctx.stroke();
   }
-  // river
-  ctx.fillStyle = '#013';
+
+  // River (blue water with subtle wave lines)
+  ctx.fillStyle = '#0a3d5c';
   ctx.fillRect(0, 80, canvas.width, 200);
-  // road
-  ctx.fillStyle = '#222';
-  ctx.fillRect(0, 360, canvas.width, 160);
-  // grass
-  ctx.fillStyle = '#030';
+  ctx.strokeStyle = 'rgba(100, 180, 255, 0.25)';
+  ctx.lineWidth = 1;
+  for (let y = 90; y < 270; y += 12) {
+    ctx.beginPath();
+    ctx.moveTo(0, y + Math.sin(Date.now()/500 + y)*2);
+    for (let x = 0; x < canvas.width; x += 20) {
+      ctx.lineTo(x, y + Math.sin(Date.now()/400 + x/30 + y)*3);
+    }
+    ctx.stroke();
+  }
+
+  // Grass / safe zones
+  ctx.fillStyle = '#1e4d2b';
   ctx.fillRect(0, 280, canvas.width, 80);
   ctx.fillRect(0, 520, canvas.width, 80);
-  // logs
+
+  // Highway (dark asphalt with lane markings)
+  ctx.fillStyle = '#2c2c2c';
+  ctx.fillRect(0, 360, canvas.width, 160);
+  // Lane lines
+  ctx.strokeStyle = '#f1c40f';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([12, 10]);
+  for (let lane = 0; lane < 4; lane++) {
+    const y = 360 + lane * 40 + 20;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(canvas.width, y);
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  // Shoulder lines
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(0, 360);
+  ctx.lineTo(canvas.width, 360);
+  ctx.moveTo(0, 520);
+  ctx.lineTo(canvas.width, 520);
+  ctx.stroke();
+
+  // Logs (wood texture)
   logs.forEach(l => {
-    ctx.fillStyle = l.color;
-    ctx.fillRect(l.x * CELL, l.y * CELL, l.w * CELL, CELL - 4);
+    const x = l.x * CELL;
+    const y = l.y * CELL;
+    const w = l.w * CELL;
+    const h = CELL - 6;
+    // Main log body
+    ctx.fillStyle = '#8B4513';
+    ctx.fillRect(x, y + 3, w, h);
+    // Wood grain lines
+    ctx.strokeStyle = '#5c3317';
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath();
+      ctx.moveTo(x + 4, y + 8 + i * 8);
+      ctx.lineTo(x + w - 4, y + 8 + i * 8);
+      ctx.stroke();
+    }
+    // End caps
+    ctx.fillStyle = '#6b3410';
+    ctx.beginPath();
+    ctx.ellipse(x + 6, y + h/2 + 3, 6, h/2 - 2, 0, 0, Math.PI*2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(x + w - 6, y + h/2 + 3, 6, h/2 - 2, 0, 0, Math.PI*2);
+    ctx.fill();
   });
-  // vehicles
+
+  // Cars
   vehicles.forEach(v => {
+    const x = v.x * CELL;
+    const y = v.y * CELL + 4;
+    const w = v.w * CELL;
+    const h = CELL - 10;
+    // Car body
     ctx.fillStyle = v.color;
-    ctx.fillRect(v.x * CELL, v.y * CELL + 4, v.w * CELL, CELL - 8);
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 6);
+    ctx.fill();
+    // Windshield
+    ctx.fillStyle = '#87ceeb';
+    ctx.fillRect(x + w*0.15, y + 3, w*0.35, h - 8);
+    // Wheels
+    ctx.fillStyle = '#111';
+    ctx.beginPath();
+    ctx.arc(x + 12, y + h - 2, 5, 0, Math.PI*2);
+    ctx.arc(x + w - 12, y + h - 2, 5, 0, Math.PI*2);
+    ctx.fill();
+    // Headlights
     ctx.fillStyle = '#fff';
-    ctx.fillRect(v.x * CELL + 5, v.y * CELL + 8, 8, 6);
+    ctx.fillRect(x + w - 8, y + 6, 4, 5);
+    ctx.fillRect(x + w - 8, y + h - 12, 4, 5);
   });
-  // flies
+
+  // Flies
   flies.forEach(f => {
     ctx.fillStyle = '#ff0';
     ctx.beginPath();
     ctx.arc(f.x * CELL + CELL/2, f.y * CELL + CELL/2, 6, 0, Math.PI*2);
     ctx.fill();
   });
-  // frog
-  ctx.fillStyle = '#0f0';
+
+  // Frog
+  ctx.fillStyle = '#2ecc71';
   ctx.beginPath();
-  ctx.arc(frog.x * CELL + CELL/2, frog.y * CELL + CELL/2, 12, 0, Math.PI*2);
+  ctx.arc(frog.x * CELL + CELL/2, frog.y * CELL + CELL/2, 13, 0, Math.PI*2);
   ctx.fill();
   ctx.fillStyle = '#fff';
   ctx.beginPath();
-  ctx.arc(frog.x * CELL + CELL/2 - 4, frog.y * CELL + CELL/2 - 4, 3, 0, Math.PI*2);
-  ctx.arc(frog.x * CELL + CELL/2 + 4, frog.y * CELL + CELL/2 - 4, 3, 0, Math.PI*2);
+  ctx.arc(frog.x * CELL + CELL/2 - 5, frog.y * CELL + CELL/2 - 4, 3.5, 0, Math.PI*2);
+  ctx.arc(frog.x * CELL + CELL/2 + 5, frog.y * CELL + CELL/2 - 4, 3.5, 0, Math.PI*2);
   ctx.fill();
-  // particles
+  ctx.fillStyle = '#111';
+  ctx.beginPath();
+  ctx.arc(frog.x * CELL + CELL/2 - 5, frog.y * CELL + CELL/2 - 4, 1.5, 0, Math.PI*2);
+  ctx.arc(frog.x * CELL + CELL/2 + 5, frog.y * CELL + CELL/2 - 4, 1.5, 0, Math.PI*2);
+  ctx.fill();
+
+  // Particles
   particles.forEach(p => {
     ctx.fillStyle = `rgba(0,255,255,${p.life/20})`;
     ctx.fillRect(p.x, p.y, 3, 3);
@@ -270,13 +344,11 @@ function loop() {
   requestAnimationFrame(loop);
 }
 
-// controls
 document.getElementById('up').onclick = () => hop(0, -1);
 document.getElementById('down').onclick = () => hop(0, 1);
 document.getElementById('left').onclick = () => hop(-1, 0);
 document.getElementById('right').onclick = () => hop(1, 0);
 
-// keyboard for desktop testing
 window.addEventListener('keydown', e => {
   if (e.key === 'ArrowUp') hop(0, -1);
   if (e.key === 'ArrowDown') hop(0, 1);
