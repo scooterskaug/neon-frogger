@@ -22,10 +22,8 @@
     box-shadow: 0 0 10px rgba(0,255,255,0.4);
   }
   #controls button:active { background: rgba(0,255,255,0.6); }
-  /* Left/Right on lower left */
   #left  { bottom: 40px; left: 20px; }
   #right { bottom: 40px; left: 100px; }
-  /* Up/Down on lower right */
   #up    { bottom: 110px; right: 20px; }
   #down  { bottom: 40px; right: 20px; }
   #msg { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); color: #0ff; font-size: 24px; text-align: center; text-shadow: 0 0 10px #0ff; pointer-events: none; }
@@ -64,10 +62,24 @@ let flies = [];
 let vehicles = [];
 let logs = [];
 let particles = [];
+let ridingLog = null; // {log, offset}
 
 function resetFrog() {
   frog.x = 4;
   frog.y = 14;
+  ridingLog = null;
+}
+
+function canPlaceVehicle(lane, x, w) {
+  for (const v of vehicles) {
+    if (v.y !== lane) continue;
+    const left = v.x;
+    const right = v.x + v.w;
+    const newLeft = x;
+    const newRight = x + w;
+    if (!(newRight < left - 0.5 || newLeft > right + 0.5)) return false;
+  }
+  return true;
 }
 
 function initLevel() {
@@ -75,33 +87,42 @@ function initLevel() {
   logs = [];
   flies = [];
   homes = [false, false, false, false, false];
-  // Road lanes (rows 9-12)
+  ridingLog = null;
+
+  // Road lanes (rows 9-12) — spaced so cars don't overlap
   for (let lane = 9; lane <= 12; lane++) {
     const speed = (0.5 + level * 0.15) * (lane % 2 === 0 ? 1 : -1);
-    const count = 2 + Math.floor(Math.random() * 2);
-    for (let i = 0; i < count; i++) {
-      vehicles.push({
-        x: Math.random() * COLS,
-        y: lane,
-        w: lane % 3 === 0 ? 2.2 : 1.4,
-        speed: speed,
-        color: ['#e74c3c', '#3498db', '#f1c40f', '#9b59b6', '#2ecc71'][Math.floor(Math.random()*5)]
-      });
+    const count = 2;
+    let attempts = 0;
+    let placed = 0;
+    while (placed < count && attempts < 40) {
+      const w = lane % 3 === 0 ? 2.2 : 1.4;
+      const x = Math.random() * (COLS + 2) - 1;
+      if (canPlaceVehicle(lane, x, w)) {
+        vehicles.push({
+          x, y: lane, w, speed,
+          color: ['#e74c3c', '#3498db', '#f1c40f', '#9b59b6', '#2ecc71'][Math.floor(Math.random()*5)]
+        });
+        placed++;
+      }
+      attempts++;
     }
   }
+
   // River lanes (rows 2-6)
   for (let lane = 2; lane <= 6; lane++) {
     const speed = (0.4 + level * 0.1) * (lane % 2 === 0 ? 1 : -1);
-    const count = 2 + Math.floor(Math.random() * 2);
+    const count = 2;
     for (let i = 0; i < count; i++) {
       logs.push({
-        x: Math.random() * COLS,
+        x: (i * (COLS / count)) + Math.random() * 1.5,
         y: lane,
-        w: 1.6 + Math.random() * 1.8,
-        speed: speed
+        w: 1.6 + Math.random() * 1.6,
+        speed
       });
     }
   }
+
   // Flies
   for (let i = 0; i < 3; i++) {
     flies.push({ x: Math.floor(Math.random() * COLS), y: 7 + Math.floor(Math.random() * 2) });
@@ -115,6 +136,8 @@ function hop(dx, dy) {
   if (nx < 0 || nx >= COLS || ny < 0 || ny >= ROWS) return;
   frog.x = nx;
   frog.y = ny;
+  ridingLog = null; // leave any log when hopping
+
   for (let i = 0; i < 5; i++) {
     particles.push({ x: frog.x * CELL + CELL/2, y: frog.y * CELL + CELL/2, vx: (Math.random()-0.5)*4, vy: (Math.random()-0.5)*4, life: 20 });
   }
@@ -149,6 +172,7 @@ function hop(dx, dy) {
 function die() {
   lives--;
   updateUI();
+  ridingLog = null;
   if (lives <= 0) {
     msgEl.textContent = 'GAME OVER\nTap to restart';
     if (score > high) {
@@ -169,6 +193,7 @@ function updateUI() {
 }
 
 function update() {
+  // Move vehicles
   vehicles.forEach(v => {
     v.x += v.speed * 0.05;
     if (v.x > COLS + 2) v.x = -v.w;
@@ -177,19 +202,34 @@ function update() {
       die();
     }
   });
-  let onLog = false;
+
+  // Move logs and handle riding
+  let foundLog = null;
   logs.forEach(l => {
     l.x += l.speed * 0.05;
     if (l.x > COLS + 2) l.x = -l.w;
     if (l.x < -l.w - 2) l.x = COLS;
-    if (Math.abs(l.y - frog.y) < 0.1 && frog.x > l.x - 0.3 && frog.x < l.x + l.w) {
-      onLog = true;
-      frog.x += l.speed * 0.05;
+
+    if (Math.abs(l.y - frog.y) < 0.1 && frog.x > l.x - 0.2 && frog.x < l.x + l.w + 0.2) {
+      foundLog = l;
     }
   });
-  if (frog.y >= 2 && frog.y <= 6 && !onLog) {
-    die();
+
+  if (foundLog) {
+    if (!ridingLog || ridingLog.log !== foundLog) {
+      // Just landed — lock relative offset
+      ridingLog = { log: foundLog, offset: frog.x - foundLog.x };
+    }
+    // Stay locked to the log
+    frog.x = foundLog.x + ridingLog.offset;
+  } else {
+    ridingLog = null;
+    // Drown if in river and not on a log
+    if (frog.y >= 2 && frog.y <= 6) {
+      die();
+    }
   }
+
   particles.forEach(p => { p.x += p.vx; p.y += p.vy; p.life--; });
   particles = particles.filter(p => p.life > 0);
 }
@@ -198,7 +238,7 @@ function draw() {
   ctx.fillStyle = '#0a0a12';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  // Homes (lily pads)
+  // Homes
   for (let i = 0; i < 5; i++) {
     ctx.fillStyle = homes[i] ? '#2ecc71' : '#1a5c3a';
     ctx.beginPath();
@@ -209,7 +249,7 @@ function draw() {
     ctx.stroke();
   }
 
-  // River (blue water with subtle wave lines)
+  // River
   ctx.fillStyle = '#0a3d5c';
   ctx.fillRect(0, 80, canvas.width, 200);
   ctx.strokeStyle = 'rgba(100, 180, 255, 0.25)';
@@ -223,15 +263,14 @@ function draw() {
     ctx.stroke();
   }
 
-  // Grass / safe zones
+  // Grass
   ctx.fillStyle = '#1e4d2b';
   ctx.fillRect(0, 280, canvas.width, 80);
   ctx.fillRect(0, 520, canvas.width, 80);
 
-  // Highway (dark asphalt with lane markings)
+  // Highway
   ctx.fillStyle = '#2c2c2c';
   ctx.fillRect(0, 360, canvas.width, 160);
-  // Lane lines
   ctx.strokeStyle = '#f1c40f';
   ctx.lineWidth = 2;
   ctx.setLineDash([12, 10]);
@@ -243,7 +282,6 @@ function draw() {
     ctx.stroke();
   }
   ctx.setLineDash([]);
-  // Shoulder lines
   ctx.strokeStyle = '#fff';
   ctx.lineWidth = 3;
   ctx.beginPath();
@@ -253,7 +291,7 @@ function draw() {
   ctx.lineTo(canvas.width, 520);
   ctx.stroke();
 
-  // Logs (wood texture)
+  // Logs
   logs.forEach(l => {
     const x = l.x * CELL;
     const y = l.y * CELL;
@@ -278,7 +316,7 @@ function draw() {
     ctx.fill();
   });
 
-  // Cars (oriented by direction)
+  // Cars
   vehicles.forEach(v => {
     const x = v.x * CELL;
     const y = v.y * CELL + 4;
@@ -288,30 +326,25 @@ function draw() {
 
     ctx.save();
     if (!movingRight) {
-      // Flip horizontally for left-moving cars
       ctx.translate(x + w / 2, y + h / 2);
       ctx.scale(-1, 1);
       ctx.translate(-(x + w / 2), -(y + h / 2));
     }
 
-    // Car body
     ctx.fillStyle = v.color;
     ctx.beginPath();
     ctx.roundRect(x, y, w, h, 6);
     ctx.fill();
 
-    // Windshield (always toward the front after flip)
     ctx.fillStyle = '#87ceeb';
     ctx.fillRect(x + w * 0.55, y + 3, w * 0.3, h - 8);
 
-    // Wheels
     ctx.fillStyle = '#111';
     ctx.beginPath();
     ctx.arc(x + 12, y + h - 2, 5, 0, Math.PI * 2);
     ctx.arc(x + w - 12, y + h - 2, 5, 0, Math.PI * 2);
     ctx.fill();
 
-    // Headlights (on the front after flip)
     ctx.fillStyle = '#fff';
     ctx.fillRect(x + w - 8, y + 6, 4, 5);
     ctx.fillRect(x + w - 8, y + h - 12, 4, 5);
@@ -327,17 +360,15 @@ function draw() {
     ctx.fill();
   });
 
-  // Frog (more frog-like)
+  // Frog
   const fx = frog.x * CELL + CELL / 2;
   const fy = frog.y * CELL + CELL / 2;
 
-  // Body (oval)
   ctx.fillStyle = '#27ae60';
   ctx.beginPath();
   ctx.ellipse(fx, fy + 2, 14, 10, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Back legs
   ctx.strokeStyle = '#1e8449';
   ctx.lineWidth = 4;
   ctx.lineCap = 'round';
@@ -348,7 +379,6 @@ function draw() {
   ctx.lineTo(fx + 18, fy + 14);
   ctx.stroke();
 
-  // Front legs
   ctx.beginPath();
   ctx.moveTo(fx - 8, fy - 2);
   ctx.lineTo(fx - 14, fy + 4);
@@ -356,7 +386,6 @@ function draw() {
   ctx.lineTo(fx + 14, fy + 4);
   ctx.stroke();
 
-  // Eyes
   ctx.fillStyle = '#fff';
   ctx.beginPath();
   ctx.arc(fx - 6, fy - 6, 4.5, 0, Math.PI * 2);
@@ -368,14 +397,12 @@ function draw() {
   ctx.arc(fx + 6, fy - 6, 2, 0, Math.PI * 2);
   ctx.fill();
 
-  // Mouth
   ctx.strokeStyle = '#1e8449';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.arc(fx, fy + 2, 4, 0.2 * Math.PI, 0.8 * Math.PI);
   ctx.stroke();
 
-  // Particles
   particles.forEach(p => {
     ctx.fillStyle = `rgba(0,255,255,${p.life/20})`;
     ctx.fillRect(p.x, p.y, 3, 3);
